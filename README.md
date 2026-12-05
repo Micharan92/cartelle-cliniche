@@ -2,10 +2,10 @@
 
 Prototipo di un database documentale per le cartelle cliniche. Ogni paziente è un documento, con i ricoveri annidati dentro. Lo script carica dati fittizi e calcola la durata media di degenza, l'indicatore che si guarda per primi quando si ragiona su posti letto e turnover.
 
-I file sono due copie dello stesso script:
+Lo stesso script è in due formati:
 
-- `cartelle_cliniche.txt` è la consegna
-- `cartelle_cliniche.mongodb` è lo stesso codice in formato playground
+- `cartelle_cliniche.txt` si lancia con mongosh
+- `cartelle_cliniche.mongodb` si apre come playground in Compass
 
 ## Modello
 
