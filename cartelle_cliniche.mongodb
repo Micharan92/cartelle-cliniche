@@ -1,0 +1,218 @@
+// Cartelle cliniche: struttura, dati di prova, durata media di degenza.
+// Shell di mongosh o di Compass. Rilanciabile: la collezione viene ricreata.
+
+// 1. Struttura
+// Ricoveri nel documento paziente: si leggono con la cartella e il numero varia.
+// In una collezione a parte servirebbe un collegamento a ogni lettura.
+// Nell'array solo i campi del singolo ricovero. Date in ISODate, altrimenti la differenza non si calcola.
+
+// Si seleziona il database (in shell interattiva: use cartelle_cliniche).
+db = db.getSiblingDB("cartelle_cliniche")
+
+// Si svuota prima di reinserire, così un secondo lancio non duplica i pazienti.
+db.pazienti.drop()
+db.createCollection("pazienti")
+
+// 2. Dati di prova: 5 pazienti fittizi, almeno 2 ricoveri, durate da 1 giorno a oltre 2 settimane.
+
+db.pazienti.insertMany([
+  {
+    nome: "Elena Russo",
+    ricoveri: [
+      {
+        data: ISODate("2024-02-12"),
+        diagnosi: "Sindrome coronarica acuta",
+        anamnesi: "Dolore toracico da circa sei ore. Fumatrice, ipertesa. Arrivata dal pronto soccorso.",
+        prognosi: "Favorevole dopo la stabilizzazione. Controllo cardiologico a trenta giorni.",
+        data_dimissione: ISODate("2024-02-20")
+      },
+      {
+        data: ISODate("2024-10-05"),
+        diagnosi: "Scompenso cardiaco congestizio",
+        anamnesi: "Dispnea da una settimana ed edemi alle gambe. Già ricoverata a febbraio per un problema coronarico.",
+        prognosi: "Riservata. Continua la terapia diuretica e un controllo ravvicinato.",
+        data_dimissione: ISODate("2024-10-21")
+      }
+    ]
+  },
+  {
+    nome: "Matteo Conti",
+    ricoveri: [
+      {
+        data: ISODate("2024-03-01"),
+        diagnosi: "Frattura del collo del femore sinistro",
+        anamnesi: "Caduta in casa. Operato di osteosintesi in seconda giornata.",
+        prognosi: "Buona per la consolidazione ossea. Il recupero della deambulazione sarà lento.",
+        data_dimissione: ISODate("2024-03-18")
+      },
+      {
+        data: ISODate("2024-07-22"),
+        diagnosi: "Distorsione di caviglia destra",
+        anamnesi: "Trauma in inversione giocando a calcetto. La radiografia non mostra fratture.",
+        prognosi: "Buona. Scarico dell'arto e controllo ortopedico tra dieci giorni.",
+        data_dimissione: ISODate("2024-07-23")
+      }
+    ]
+  },
+  {
+    nome: "Sara Greco",
+    ricoveri: [
+      {
+        data: ISODate("2024-04-09"),
+        diagnosi: "Appendicite acuta",
+        anamnesi: "Dolore in fossa iliaca destra da un giorno, con nausea e febbre. Appendicectomia in laparoscopia.",
+        prognosi: "Favorevole. I punti li toglie il medico di base.",
+        data_dimissione: ISODate("2024-04-12")
+      },
+      {
+        data: ISODate("2024-11-14"),
+        diagnosi: "Colelitiasi sintomatica",
+        anamnesi: "Coliche biliari ripetute negli ultimi due mesi. Colecistectomia in videolaparoscopia.",
+        prognosi: "Buona. Dieta leggera per qualche settimana.",
+        data_dimissione: ISODate("2024-11-18")
+      },
+      {
+        data: ISODate("2025-02-03"),
+        diagnosi: "Ernia inguinale destra",
+        anamnesi: "Gonfiore in sede inguinale da circa un anno, diventato dolente.",
+        prognosi: "Favorevole dopo la plastica. Niente sforzi per un mese.",
+        data_dimissione: ISODate("2025-02-05")
+      }
+    ]
+  },
+  {
+    nome: "Davide Ferrara",
+    ricoveri: [
+      {
+        data: ISODate("2024-01-08"),
+        diagnosi: "Polmonite comunitaria",
+        anamnesi: "Febbre e tosse con catarro da cinque giorni. In pronto soccorso la saturazione era bassa.",
+        prognosi: "Buona dopo l'antibiotico. Radiografia di controllo dal curante.",
+        data_dimissione: ISODate("2024-01-19")
+      },
+      {
+        data: ISODate("2024-09-02"),
+        diagnosi: "Riaccensione di BPCO",
+        anamnesi: "Fumatore. Dispnea in aumento e catarro da tre giorni, ha avuto bisogno di ossigeno in corsia.",
+        prognosi: "Stazionaria alla dimissione. Consigliato un percorso per smettere di fumare.",
+        data_dimissione: ISODate("2024-09-16")
+      }
+    ]
+  },
+  {
+    nome: "Chiara Lombardi",
+    ricoveri: [
+      {
+        data: ISODate("2024-05-20"),
+        diagnosi: "Diabete mellito scompensato",
+        anamnesi: "Sete, poliuria e stanchezza. Glicemia molto alta all'ingresso. Diabete di tipo 2 già noto.",
+        prognosi: "Favorevole dopo reidratazione e aggiustamento dell'insulina.",
+        data_dimissione: ISODate("2024-05-27")
+      },
+      {
+        data: ISODate("2024-12-11"),
+        diagnosi: "Infezione delle vie urinarie",
+        anamnesi: "Bruciore urinario e febbre da due giorni. Diabetica, ricoverata anche a maggio.",
+        prognosi: "Buona. Finisce l'antibiotico a casa.",
+        data_dimissione: ISODate("2024-12-15")
+      }
+    ]
+  }
+])
+
+print("Pazienti inseriti: " + db.pazienti.countDocuments())
+
+// 3. Media di degenza su tutti i ricoveri.
+var totale = db.pazienti.aggregate([
+  // $avg non entra nell'array: un documento per ricovero.
+  { $unwind: "$ricoveri" },
+  // Giorni interi tra data di ricovero e data di dimissione.
+  {
+    $project: {
+      giorni: {
+        $dateDiff: {
+          startDate: "$ricoveri.data",
+          endDate: "$ricoveri.data_dimissione",
+          unit: "day"
+        }
+      }
+    }
+  },
+  // _id null: un solo gruppo. $avg fa la media, $sum: 1 conta i ricoveri.
+  {
+    $group: {
+      _id: null,
+      giorni_totali: { $sum: "$giorni" },
+      numero_ricoveri: { $sum: 1 },
+      media_giorni: { $avg: "$giorni" }
+    }
+  },
+  // Si toglie _id e si arrotonda la media a 2 decimali.
+  {
+    $project: {
+      _id: 0,
+      giorni_totali: 1,
+      numero_ricoveri: 1,
+      media_giorni: { $round: ["$media_giorni", 2] }
+    }
+  }
+]).toArray()[0]
+
+// Etichetta in giorni, con il totale su cui è calcolata.
+print("Durata media di degenza: " + totale.media_giorni + " giorni")
+print("Calcolata su " + totale.numero_ricoveri + " ricoveri, " + totale.giorni_totali + " giorni in tutto.")
+
+// Stessi passaggi, raggruppati per nome: media dei ricoveri di ciascun paziente.
+var perPaziente = db.pazienti.aggregate([
+  { $unwind: "$ricoveri" },
+  {
+    $project: {
+      nome: 1,
+      giorni: {
+        $dateDiff: {
+          startDate: "$ricoveri.data",
+          endDate: "$ricoveri.data_dimissione",
+          unit: "day"
+        }
+      }
+    }
+  },
+  // Gruppo sul nome: media dei soli ricoveri di quel paziente.
+  {
+    $group: {
+      _id: "$nome",
+      ricoveri: { $sum: 1 },
+      media_giorni: { $avg: "$giorni" }
+    }
+  },
+  // _id diventa il campo paziente.
+  {
+    $project: {
+      _id: 0,
+      paziente: "$_id",
+      ricoveri: 1,
+      media_giorni: { $round: ["$media_giorni", 2] }
+    }
+  },
+  // Ordine alfabetico, per leggere il controllo più in fretta.
+  { $sort: { paziente: 1 } }
+]).toArray()
+
+// Una riga per paziente: media e numero di ricoveri.
+print("Media di degenza per paziente:")
+perPaziente.forEach(function (p) {
+  print("- " + p.paziente + ": " + p.media_giorni + " giorni (" + p.ricoveri + " ricoveri)")
+})
+
+/*
+Nota sul risultato
+Durata media di degenza: 7.91 giorni (11 ricoveri, 87 giorni).
+
+Controllo a mano:
+- Conti, distorsione: 22/07/2024 -> 23/07/2024 = 1 giorno.
+- Russo, scompenso: 05/10/2024 -> 21/10/2024 = 16 giorni.
+87 / 11 = 7.909, arrotondato a 7.91.
+
+Assunzioni: degenza = data_dimissione meno data, senza aggiungere il giorno di dimissione.
+Ogni ricovero pesa uno (Sara Greco ne ha 3). Nomi e testi sono inventati.
+*/
